@@ -1,0 +1,41 @@
+{
+  "manifest_version": 3,
+  "name": "NeoTwitter",
+  "version": "0.1.0",
+  "description": "A wide, dense UI for X: grid feed, inline replies, own sidebar, no right column, and no re-reading posts you've already seen.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "neotwitter@local.extension",
+      "strict_min_version": "128.0"
+    }
+  },
+  "icons": {
+    "48": "icon.svg",
+    "96": "icon.svg"
+  },
+  "permissions": ["storage", "webRequest", "webRequestBlocking"],
+  "host_permissions": ["https://x.com/*", "https://twitter.com/*"],
+  "background": {
+    "scripts": ["background.js"]
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://x.com/*", "https://twitter.com/*"],
+      "js": ["main-world.js"],
+      "run_at": "document_start",
+      "all_frames": true,
+      "world": "MAIN"
+    },
+    {
+      "matches": ["https://x.com/*", "https://twitter.com/*"],
+      "js": ["content.js"],
+      "css": ["layout.css"],
+      "run_at": "document_start",
+      "all_frames": true
+    }
+  ],
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": false
+  }
+}

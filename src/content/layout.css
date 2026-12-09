@@ -1,0 +1,93 @@
+/*
+ * Restyles X's own DOM. Injected into every x.com frame; scoped by <html data-neo="…">
+ *   top    = the normal tab            (our nav replaces X's, right column removed, pages widened)
+ *   embed  = inline thread under a card (only the reply box + replies)
+ *   worker = hidden action frame       (untouched)
+ * Only role / data-testid / id selectors: X's r-xxxx classes change on every deploy.
+ */
+
+/* ---------- top window ---------- */
+
+html[data-neo="top"] {
+  --neo-nav-w: 240px;
+  --neo-native-max: 960px;
+}
+
+/* X's left nav → replaced by ours. X's right column → gone. */
+html[data-neo="top"] header[role="banner"],
+html[data-neo="top"] [data-testid="sidebarColumn"],
+html[data-neo="top"] [data-testid="BottomBar"] {
+  display: none !important;
+}
+
+/* Main area: start right of our nav, center X's page in the remaining space. */
+html[data-neo="top"] main[role="main"] {
+  padding-left: var(--neo-nav-w) !important;
+  align-items: center !important;
+  box-sizing: border-box !important;
+}
+html[data-neo="top"] main[role="main"] > div {
+  width: 100% !important;
+  max-width: var(--neo-native-max) !important;
+}
+html[data-neo="top"] main[role="main"] > div > div,
+html[data-neo="top"] main[role="main"] > div > div > div {
+  width: 100% !important;
+  max-width: none !important;
+}
+html[data-neo="top"] [data-testid="primaryColumn"] {
+  width: 100% !important;
+  max-width: none !important;
+  flex-grow: 1 !important;
+}
+
+/*
+ * Stacking: X wraps everything in z-index:0 views, which would trap its modal/menu
+ * layer (#layers) below our overlay. Flatten the wrappers around #layers and lift it.
+ */
+html[data-neo="top"] #react-root div:has(#layers) {
+  z-index: auto !important;
+}
+html[data-neo="top"] #layers {
+  z-index: 1100 !important;
+}
+
+/* While the grid is shown, X's own (hidden) timeline still scrolls the window. Hide that scrollbar. */
+html[data-neo="top"][data-neo-grid="on"] {
+  scrollbar-width: none !important;
+}
+
+/* ---------- inline thread iframe ---------- */
+
+html[data-neo="embed"] header[role="banner"],
+html[data-neo="embed"] [data-testid="sidebarColumn"],
+html[data-neo="embed"] [data-testid="BottomBar"],
+html[data-neo="embed"] [data-testid="DMDrawer"] {
+  display: none !important;
+}
+html[data-neo="embed"] main[role="main"] {
+  align-items: stretch !important;
+}
+html[data-neo="embed"] main[role="main"] > div,
+html[data-neo="embed"] main[role="main"] > div > div,
+html[data-neo="embed"] main[role="main"] > div > div > div {
+  width: 100% !important;
+  max-width: none !important;
+}
+html[data-neo="embed"] [data-testid="primaryColumn"] {
+  width: 100% !important;
+  max-width: none !important;
+  border: 0 !important;
+  min-height: 0 !important;
+}
+/* The card above already shows the post (and its context): hide the focal post and its ancestors. */
+html[data-neo="embed"]:not([data-neo-keep-focal]) article[data-testid="tweet"][tabindex="-1"] {
+  display: none !important;
+}
+html[data-neo="embed"]:not([data-neo-keep-focal])
+  [data-testid="cellInnerDiv"]:has(~ [data-testid="cellInnerDiv"] article[data-testid="tweet"][tabindex="-1"]) {
+  display: none !important;
+}
+html[data-neo="embed"] {
+  scrollbar-width: thin;
+}

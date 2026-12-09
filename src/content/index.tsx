@@ -1,0 +1,94 @@
+/**
+ * Content script entry (isolated world, document_start, every x.com frame).
+ * Picks a mode from the frame we're in:
+ *   top    → the normal tab: our nav + grid
+ *   embed  → an inline thread iframe under a card
+ *   worker → the hidden iframe that clicks like/repost/bookmark for us
+ */
+import { render } from 'preact';
+import { THREAD_PREFIX, WORKER_NAME } from '../shared/frames';
+import { ActionWorker } from './actions/worker';
+import { initWorker } from './actions/workerMode';
+import { onCapture } from './bridge';
+import { initEmbed } from './embed/embedMode';
+import { log } from './log';
+import { SeenStore } from './seen/seenStore';
+import { settings } from './settings';
+import { TimelineDriver } from './timeline/driver';
+import { FeedStore } from './timeline/store';
+import { App, viewState } from './ui/App';
+import { SeenTracker } from './ui/seenTracker';
+import css from './ui/styles.css';
+
+type Mode = 'top' | 'embed' | 'worker' | 'other';
+
+function detectMode(): Mode {
+  if (window.top === window) return 'top';
+  if (window.name.startsWith(THREAD_PREFIX)) return 'embed';
+  if (window.name === WORKER_NAME) return 'worker';
+  return 'other';
+}
+
+function whenBody(fn: () => void) {
+  if (document.body) fn();
+  else document.addEventListener('DOMContentLoaded', fn, { once: true });
+}
+
+function initTop() {
+  const seen = new SeenStore(
+    {
+      get: () => browser.storage.local.get(null),
+      set: (items) => browser.storage.local.set(items),
+      remove: (keys) => browser.storage.local.remove(keys),
+    },
+    () => settings.value.persistSeen,
+  );
+  const store = new FeedStore(seen);
+  const driver = new TimelineDriver(store, {
+    atTop: () => viewState.atTop(),
+    freezeSeen: () => settings.value.seenMode !== 'off',
+  });
+
+  // Register before anything async: X starts fetching the timeline right away.
+  // Captures are queued until settings + seen history are loaded.
+  const queue: [Parameters<TimelineDriver['handleCapture']>[0], string][] = [];
+  let ready = false;
+  onCapture((meta, body) => {
+    if (ready) driver.handleCapture(meta, body);
+    else queue.push([meta, body]);
+  });
+
+  const boot = Promise.all([settings.load(), seen.load()])
+    .catch((err) => log('init', `storage failed: ${(err as Error).message}`))
+    .then(() => {
+      ready = true;
+      for (const [meta, body] of queue.splice(0)) driver.handleCapture(meta, body);
+    });
+
+  whenBody(() => {
+    void boot.then(() => {
+      const host = document.createElement('div');
+      host.id = 'neo-root';
+      host.style.cssText = 'position:fixed;top:0;left:0;width:0;height:0;z-index:1000;';
+      document.body.appendChild(host);
+      const shadow = host.attachShadow({ mode: 'open' });
+      const style = document.createElement('style');
+      style.textContent = css;
+      shadow.appendChild(style);
+      const mount = document.createElement('div');
+      shadow.appendChild(mount);
+      const services = { store, driver, seen, tracker: new SeenTracker(seen), worker: new ActionWorker() };
+      render(<App services={services} host={host} />, mount);
+      log('init', 'NeoTwitter UI mounted');
+    });
+  });
+
+  // Flush seen history when the tab goes away.
+  window.addEventListener('pagehide', () => void seen.flush());
+}
+
+const mode = detectMode();
+document.documentElement.setAttribute('data-neo', mode);
+if (mode === 'top') initTop();
+else if (mode === 'embed') initEmbed();
+else if (mode === 'worker') initWorker();

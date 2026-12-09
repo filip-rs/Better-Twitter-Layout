@@ -1,0 +1,57 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>NeoTwitter options</title>
+    <style>
+      :root { color-scheme: light dark; }
+      body { font: 14px/1.45 system-ui, sans-serif; margin: 16px; min-width: 380px; max-width: 560px; }
+      h1 { font-size: 18px; margin: 0 0 12px; }
+      fieldset { border: 1px solid #8884; border-radius: 8px; margin: 0 0 12px; padding: 8px 12px 12px; }
+      legend { font-weight: 600; padding: 0 4px; }
+      label { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 6px 0; }
+      input[type='number'] { width: 90px; }
+      .hint { color: #888; font-size: 12px; margin: 2px 0 6px; }
+      .row { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+      #status { color: #1d9bf0; min-height: 1.2em; }
+    </style>
+  </head>
+  <body>
+    <h1>NeoTwitter</h1>
+    <form id="form">
+      <fieldset>
+        <legend>Grid</legend>
+        <label>Max columns <input type="number" name="maxColumns" min="1" max="6" /></label>
+        <label>Min column width (px) <input type="number" name="minColumnWidth" min="280" max="900" step="10" /></label>
+        <label>Max column width (px) <input type="number" name="maxColumnWidth" min="280" max="1400" step="10" /></label>
+        <div class="hint">Columns are added while each can be at least the min width, up to the max count.</div>
+      </fieldset>
+      <fieldset>
+        <legend>Posts you've already seen</legend>
+        <label>
+          When new posts load
+          <select name="seenMode">
+            <option value="collapse">Collapse into a bar</option>
+            <option value="dim">Dim them</option>
+            <option value="off">Do nothing</option>
+          </select>
+        </label>
+        <label>Remember across sessions <input type="checkbox" name="persistSeen" /></label>
+        <div class="hint">Only post IDs are stored, locally, for 14 days.</div>
+        <div class="row"><button type="button" id="clearSeen">Clear seen history</button></div>
+      </fieldset>
+      <fieldset>
+        <legend>Layout</legend>
+        <label>Sidebar pinned open from window width (px) <input type="number" name="navBreakpoint" min="600" max="4000" step="10" /></label>
+        <label>Max width of X's own pages (px) <input type="number" name="nativeMaxWidth" min="600" max="2400" step="10" /></label>
+      </fieldset>
+      <fieldset>
+        <legend>Troubleshooting</legend>
+        <label>Show debug button in sidebar <input type="checkbox" name="debug" /></label>
+        <div class="hint">The debug panel also opens with Alt+Shift+D on x.com.</div>
+      </fieldset>
+      <div id="status"></div>
+    </form>
+    <script src="options.js"></script>
+  </body>
+</html>
