@@ -1,103 +1,149 @@
 /**
  * Like / repost / bookmark from grid cards, performed by X's own UI.
  *
- * A hidden x.com iframe (booted once, on first use) navigates to the post and clicks
- * X's real button, so X's own code sends the request with valid headers. The card
- * updates optimistically; on failure it reverts.
+ * A hidden x.com iframe (created on first use) opens the post, and we click X's real button
+ * in it from here: the frame is same-origin, so nothing has to run inside it. X's own code
+ * then sends the request with valid headers. The card updates optimistically; on failure
+ * it reverts.
  */
-import { FRAME_SANDBOX, WORKER_NAME, decodeMsg, encodeMsg, type ActionKind } from '../../shared/frames';
+import { FRAME_ATTR, FRAME_SANDBOX, WORKER_NAME, waitFor, type ActionKind } from '../../shared/frames';
 import { log } from '../log';
+import { engagementButton, findPost, isPressed, repostMenuItem } from '../xdom';
 
-interface Job {
-  reqId: number;
-  kind: ActionKind;
-  id: string;
-  value: boolean;
-  resolve: () => void;
-  reject: (e: Error) => void;
+const JOB_TIMEOUT = 30_000;
+const IDLE_TEARDOWN = 3 * 60_000;
+
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error('timed out')), ms);
+    p.then(
+      (v) => {
+        clearTimeout(t);
+        resolve(v);
+      },
+      (e) => {
+        clearTimeout(t);
+        reject(e);
+      },
+    );
+  });
 }
 
-const JOB_TIMEOUT = 15_000;
-const IDLE_TEARDOWN = 3 * 60_000;
+/** A full pointer + mouse press on `el` (for widgets that ignore a bare click()). */
+function press(el: HTMLElement) {
+  const win = el.ownerDocument.defaultView ?? window;
+  const r = el.getBoundingClientRect();
+  const at = { bubbles: true, cancelable: true, composed: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, button: 0 };
+  el.dispatchEvent(new win.PointerEvent('pointerdown', { ...at, pointerType: 'mouse', isPrimary: true, buttons: 1 }));
+  el.dispatchEvent(new win.MouseEvent('mousedown', { ...at, buttons: 1 }));
+  el.dispatchEvent(new win.PointerEvent('pointerup', { ...at, pointerType: 'mouse', isPrimary: true }));
+  el.dispatchEvent(new win.MouseEvent('mouseup', at));
+}
 
 export class ActionWorker {
   private frame: HTMLIFrameElement | null = null;
-  private ready = false;
-  private queue: Job[] = [];
-  private current: (Job & { timer: ReturnType<typeof setTimeout> }) | null = null;
-  private seq = 1;
+  private chain: Promise<unknown> = Promise.resolve();
   private idleTimer: ReturnType<typeof setTimeout> | null = null;
+  private busy = 0;
 
-  constructor() {
-    window.addEventListener('message', (e) => {
-      if (!this.frame || e.source !== this.frame.contentWindow) return;
-      const msg = decodeMsg(e.data);
-      if (!msg) return;
-      if (msg.neo === 'worker-ready') {
-        this.ready = true;
-        log('worker', 'ready');
-        this.pump();
-      } else if (msg.neo === 'worker-result' && this.current && msg.reqId === this.current.reqId) {
-        const job = this.current;
-        clearTimeout(job.timer);
-        this.current = null;
-        if (msg.ok) job.resolve();
-        else job.reject(new Error(msg.error ?? 'failed'));
-        log('worker', `${job.kind}=${job.value} ${job.id}: ${msg.ok ? 'ok' : msg.error}`);
-        this.pump();
-      }
-    });
-  }
-
+  /** Sets post `id`'s like/repost/bookmark to `value`. Jobs run one at a time. */
   run(kind: ActionKind, id: string, value: boolean): Promise<void> {
-    return new Promise((resolve, reject) => {
-      this.queue.push({ reqId: this.seq++, kind, id, value, resolve, reject });
-      this.ensureFrame(id);
-      this.pump();
+    this.busy++;
+    const job = this.chain.then(() => withTimeout(this.perform(kind, id, value), JOB_TIMEOUT));
+    this.chain = job.catch(() => {});
+    return job.then(
+      () => {
+        log('worker', `${kind}=${value} ${id}: ok`);
+      },
+      (err: Error) => {
+        log('worker', `${kind}=${value} ${id}: ${err.message}`);
+        throw err;
+      },
+    ).finally(() => {
+      this.busy--;
+      this.scheduleTeardown();
     });
   }
 
-  private ensureFrame(firstId: string) {
+  private async perform(kind: ActionKind, id: string, value: boolean): Promise<void> {
+    const doc = await this.open(id);
+    const article = await waitFor(() => findPost(doc(), id), 15_000).catch(() => {
+      throw new Error('post not found in X page');
+    });
+    const btn = await waitFor(() => engagementButton(article, kind), 5000).catch(() => {
+      throw new Error(`${kind} button not found`);
+    });
+    const before = isPressed(btn);
+    if (before === value) return; // already in that state
+    const label = btn.getAttribute('aria-label');
+    btn.click();
+    if (kind === 'retweet') {
+      // Repost opens a small menu: "Repost" / "Undo repost" (old app: retweetConfirm / unretweetConfirm).
+      let item = await waitFor(() => repostMenuItem(doc()), 1500).catch(() => null);
+      if (!item) {
+        press(btn); // some menu triggers open on pointer/mouse down rather than click
+        item = await waitFor(() => repostMenuItem(doc()), 3000).catch(() => {
+          throw new Error('repost menu not found');
+        });
+      }
+      item.click();
+    }
+    // Done when X shows the new state (re-query: X may re-render the button).
+    await waitFor(() => {
+      const now = engagementButton(findPost(doc(), id) ?? article, kind);
+      if (!now) return false;
+      const pressed = isPressed(now);
+      return pressed === null ? now.getAttribute('aria-label') !== label : pressed === value;
+    }, 8000).catch(() => {
+      throw new Error("X didn't confirm the change");
+    });
+  }
+
+  /** Points the hidden frame at the post (loading X if needed); returns a live document getter. */
+  private async open(id: string): Promise<() => Document> {
     if (this.idleTimer) clearTimeout(this.idleTimer);
-    this.idleTimer = setTimeout(() => this.teardown(), IDLE_TEARDOWN);
-    if (this.frame) return;
+    const f = this.ensureFrame(id);
+    const onPost = () => {
+      try {
+        const d = f.contentDocument;
+        return d && d.location.href !== 'about:blank' && new RegExp(`/status/${id}(/|$)`).test(d.location.pathname) ? d : null;
+      } catch {
+        return null;
+      }
+    };
+    if (!onPost()) {
+      f.src = `/i/status/${id}`;
+      log('worker', `opening ${id}`);
+    }
+    await waitFor(onPost, 20_000).catch(() => {
+      throw new Error("X page didn't load");
+    });
+    return () => f.contentDocument ?? document;
+  }
+
+  private ensureFrame(firstId: string): HTMLIFrameElement {
+    if (this.frame?.isConnected) return this.frame;
     const f = document.createElement('iframe');
     f.name = WORKER_NAME;
+    f.setAttribute(FRAME_ATTR, 'worker');
     f.src = `/i/status/${firstId}`;
     f.setAttribute('sandbox', FRAME_SANDBOX);
     f.setAttribute('aria-hidden', 'true');
     f.tabIndex = -1;
     // Rendered (so X isn't throttled) but invisible and click-through.
-    f.style.cssText =
-      'position:fixed;left:0;top:0;width:700px;height:900px;border:0;opacity:0;pointer-events:none;z-index:-1;';
+    f.style.cssText = 'position:fixed;left:0;top:0;width:700px;height:900px;border:0;opacity:0;pointer-events:none;z-index:-1;';
     document.body.appendChild(f);
     this.frame = f;
-    this.ready = false;
     log('worker', 'booting');
+    return f;
   }
 
-  private teardown() {
-    if (this.current || this.queue.length) return;
-    this.frame?.remove();
-    this.frame = null;
-    this.ready = false;
-  }
-
-  private pump() {
-    if (!this.ready || this.current || !this.frame?.contentWindow) return;
-    const job = this.queue.shift();
-    if (!job) return;
-    const timer = setTimeout(() => {
-      if (this.current?.reqId !== job.reqId) return;
-      this.current = null;
-      job.reject(new Error('timeout'));
-      log('worker', `${job.kind} ${job.id}: timeout`);
-      this.pump();
-    }, JOB_TIMEOUT);
-    this.current = { ...job, timer };
-    this.frame.contentWindow.postMessage(
-      encodeMsg({ neo: 'worker-action', reqId: job.reqId, kind: job.kind, id: job.id, value: job.value }),
-      location.origin,
-    );
+  private scheduleTeardown() {
+    if (this.idleTimer) clearTimeout(this.idleTimer);
+    this.idleTimer = setTimeout(() => {
+      if (this.busy) return;
+      this.frame?.remove();
+      this.frame = null;
+    }, IDLE_TEARDOWN);
   }
 }

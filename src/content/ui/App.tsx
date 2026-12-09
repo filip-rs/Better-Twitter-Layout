@@ -1,8 +1,8 @@
 /** Root of our UI in the top window: sidebar + grid overlay + lightbox + debug panel. */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { currentPath, navigate, onRoute } from '../bridge';
-import { isHome, watchGridRoute } from '../route';
-import { SEL } from '../selectors';
+import { isHome, isModalRoute, watchGridRoute } from '../route';
+import { openDialog } from '../xdom';
 import { settings as settingsStore, type Settings } from '../settings';
 import { applyTheme, detectTheme } from '../theme';
 import type { Media } from '../timeline/model';
@@ -67,9 +67,16 @@ export function App({ services, host }: { services: Services; host: HTMLElement 
     const syncTheme = () => applyTheme(host, detectTheme());
     syncTheme();
     const t = setInterval(syncTheme, 3000);
+    // X's dialogs (compose, media viewer…) must show above the grid: step behind them while one is open.
+    const layer = setInterval(() => {
+      const behind = !!openDialog() || isModalRoute(location.pathname);
+      const z = behind ? '0' : '1000';
+      if (host.style.zIndex !== z) host.style.zIndex = z;
+    }, 300);
     return () => {
       window.removeEventListener('resize', onResize);
       clearInterval(t);
+      clearInterval(layer);
     };
   }, []);
 
@@ -130,8 +137,8 @@ export function App({ services, host }: { services: Services; host: HTMLElement 
     else services.driver.refresh();
   };
 
-  const onNavigate = (p: string, nativeSelector?: string) => {
-    const native = nativeSelector ? document.querySelector<HTMLElement>(nativeSelector) : null;
+  const onNavigate = (p: string, nativeEl?: () => HTMLElement | null) => {
+    const native = nativeEl?.() ?? null;
     if (native) {
       if (isHome(p)) setGridOn(true);
       native.click();
@@ -143,14 +150,14 @@ export function App({ services, host }: { services: Services; host: HTMLElement 
   // Keyboard: page keys scroll the grid; X's per-post shortcuts are swallowed while it's up.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.altKey && e.shiftKey && (e.key === 'D' || e.key === 'd')) {
+      if (e.altKey && e.shiftKey && (e.code === 'KeyD' || e.key === 'D' || e.key === 'd')) {
         setDebugOpen((v) => !v);
         e.preventDefault();
         return;
       }
       if (!gridOnRef.current || e.ctrlKey || e.metaKey || e.altKey) return;
       const target = (e.composedPath()[0] as Element) ?? null;
-      if (isEditable(target) || document.querySelector(SEL.modal)) return;
+      if (isEditable(target) || openDialog()) return;
       const el = scrollerRef.current;
       if (!el) return;
       const page = el.clientHeight * 0.85;
@@ -190,7 +197,7 @@ export function App({ services, host }: { services: Services; host: HTMLElement 
         debug={s.debug}
         toggleDebug={() => setDebugOpen((v) => !v)}
       />
-      <GridOverlay visible={gridOn} scrollerRef={scrollerRef} />
+      <GridOverlay visible={gridOn} scrollerRef={scrollerRef} onShowNative={() => setGridOn(false)} onToggleDebug={() => setDebugOpen((v) => !v)} />
       {lightbox && <Lightbox media={lightbox.media} index={lightbox.index} onClose={() => setLightbox(null)} />}
       {toastMsg && <div class="toast">{toastMsg}</div>}
       {debugOpen && <DebugPanel onClose={() => setDebugOpen(false)} />}

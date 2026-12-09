@@ -1,17 +1,29 @@
+import { useState } from 'preact/hooks';
 import { counters, onLog, recentLog } from '../log';
 import { useSubscription, useUi } from './context';
+import { saveSnapshot } from './domReport';
+import { copyReport, debugReport } from './report';
 
 export function DebugPanel({ onClose }: { onClose: () => void }) {
   const ui = useUi();
   useSubscription(onLog);
   useSubscription(ui.store.subscribe.bind(ui.store));
   const feeds = [...ui.store.feeds.values()];
+  const [reportText, setReportText] = useState<string | null>(null);
+  const copy = () => void copyReport(ui).then((ok) => (ok ? ui.toast('Debug report copied') : setReportText(debugReport(ui))));
   return (
     <div class="debug">
-      <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
         <b>NeoTwitter debug</b>
-        <button onClick={onClose}>✕</button>
+        <span>
+          <button onClick={copy}>Copy report</button>{' '}
+          <button onClick={() => ui.toast(`Saved ${saveSnapshot()} to Downloads`)} title="Save X's page structure as a file">
+            Save snapshot
+          </button>{' '}
+          <button onClick={onClose}>✕</button>
+        </span>
       </div>
+      {reportText && <textarea class="report" readOnly value={reportText} ref={(el) => el?.select()} />}
       <h4>captured requests</h4>
       <div class="row">
         {Object.entries(counters)

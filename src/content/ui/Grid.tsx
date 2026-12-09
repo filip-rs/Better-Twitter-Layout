@@ -5,6 +5,7 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { columnCount, isExtension, place, type Placement } from '../grid/masonry';
+import { HOOK_ATTR } from '../../shared/protocol';
 import { log } from '../log';
 import type { SeenMode } from '../settings';
 import type { FeedItem } from '../timeline/model';
@@ -12,7 +13,8 @@ import type { Feed, Segment } from '../timeline/store';
 import { Card } from './Card';
 import { useSubscription, useUi } from './context';
 import { relTime } from './format';
-import { IconArrowUp, IconRefresh } from './icons';
+import { IconArrowUp, IconBug, IconRefresh } from './icons';
+import { copyReport, debugReport } from './report';
 
 const GAP = 12;
 const PAD_X = 16;
@@ -155,7 +157,80 @@ function SegmentView({ feed, seg, cols, colWidth, mode, first }: { feed: Feed; s
 
 /* ------------------------------------------------------------------ overlay */
 
-export function GridOverlay({ visible, scrollerRef }: { visible: boolean; scrollerRef: { current: HTMLDivElement | null } }) {
+/** What to show while the feed has nothing: what's going on, and ways out. */
+function EmptyState({ feedKey, waitedLong, onShowNative }: { feedKey: string | null; waitedLong: boolean; onShowNative: () => void }) {
+  const ui = useUi();
+  const d = ui.driver;
+  const now = Date.now();
+  const [reportText, setReportText] = useState<string | null>(null);
+  const received = [...ui.store.feeds.values()].map((f) => `${f.key} (${ui.store.itemCount(f.key)} posts)`).join(', ');
+  let title = 'Loading your timeline…';
+  let detail: string | null = null;
+  let busy = false;
+  if (waitedLong && !document.documentElement.hasAttribute(HOOK_ATTR)) {
+    title = "NeoTwitter can't see X's requests";
+    detail = "Its page script didn't start on this page, so it never receives the timeline. Another extension may be blocking it.";
+  } else if (d.gate.paused(now)) {
+    title = 'Paused: X is limiting requests';
+    detail = `${d.gate.pauseReason ?? 'X refused the last request'}. NeoTwitter won't ask X for posts until ${new Date(
+      d.gate.pausedUntil,
+    ).toLocaleTimeString()}. X's own page is limited the same way, so the only fix is to wait.`;
+  } else if (d.lastError) {
+    title = "X didn't send the timeline";
+    detail = `${d.lastError}.`;
+  } else if (d.captures > 0 && waitedLong) {
+    title = "Couldn't read the timeline";
+    detail = `X sent ${d.captures} timeline response${d.captures === 1 ? '' : 's'}, but no posts for this tab could be read from them. X may have changed its format.`;
+  } else {
+    busy = true;
+    if (waitedLong) detail = 'Nothing has arrived from X yet.';
+  }
+  const stuck = waitedLong || !busy;
+  return (
+    <div class="empty">
+      <b>
+        {busy && <span class="spinner" />} {title}
+      </b>
+      {detail && <div>{detail}</div>}
+      {stuck && (
+        <div class="empty-actions">
+          <button class="btn" onClick={() => location.reload()}>
+            Reload page
+          </button>
+          <button class="btn" onClick={onShowNative}>
+            Show X's own page
+          </button>
+          <button
+            class="btn"
+            onClick={() =>
+              void copyReport(ui).then((ok) => (ok ? ui.toast('Debug report copied: paste it to Claude') : setReportText(debugReport(ui))))
+            }
+          >
+            Copy debug report
+          </button>
+        </div>
+      )}
+      {reportText && <textarea class="report" readOnly value={reportText} ref={(el) => el?.select()} />}
+      {stuck && (
+        <div class="empty-diag">
+          Received: {received || 'nothing'} · showing: {feedKey ?? 'none'} · Alt+Shift+D opens the debug log
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function GridOverlay({
+  visible,
+  scrollerRef,
+  onShowNative,
+  onToggleDebug,
+}: {
+  visible: boolean;
+  scrollerRef: { current: HTMLDivElement | null };
+  onShowNative: () => void;
+  onToggleDebug: () => void;
+}) {
   const ui = useUi();
   useSubscription(ui.store.subscribe.bind(ui.store));
   useSubscription(ui.driver.subscribe.bind(ui.driver));
@@ -164,6 +239,7 @@ export function GridOverlay({ visible, scrollerRef }: { visible: boolean; scroll
   const scrollPos = useRef(new Map<string, number>());
   const lastFeed = useRef<string | null>(null);
   const [waitedLong, setWaitedLong] = useState(false);
+  const emptySince = useRef<number | null>(null);
 
   const feedKey = ui.driver.activeFeed;
   const feed = feedKey ? ui.store.feeds.get(feedKey) : undefined;
@@ -194,11 +270,20 @@ export function GridOverlay({ visible, scrollerRef }: { visible: boolean; scroll
     if (!visible) return;
     const t = setInterval(() => {
       ui.driver.readTabs();
+      ui.driver.tick();
       const el = scrollerRef.current;
       const sentinel = sentinelRef.current;
-      if (!el || !sentinel) return;
+      if (!el || document.hidden) return;
+      if (emptySince.current !== null) {
+        // Nothing to show yet. If X has the timeline without having fetched it in front of us
+        // (e.g. restored from its own cache), scrolling its page makes it fetch older posts,
+        // which we do see. The gate keeps this to a handful of tries.
+        if (Date.now() - emptySince.current > 5000) ui.driver.loadMore(0);
+        return;
+      }
+      if (!sentinel) return;
       const gap = sentinel.getBoundingClientRect().top - el.getBoundingClientRect().bottom;
-      if (gap < 1600) ui.driver.loadMore();
+      if (gap < 1600) ui.driver.loadMore(el.scrollTop);
     }, 600);
     const w = setTimeout(() => setWaitedLong(true), 12_000);
     return () => {
@@ -231,6 +316,8 @@ export function GridOverlay({ visible, scrollerRef }: { visible: boolean; scroll
   };
 
   const hasItems = !!feed && feed.segments.some((sg) => sg.items.length > 0);
+  if (hasItems || pendingCount > 0) emptySince.current = null;
+  else emptySince.current ??= Date.now();
 
   return (
     <div class={`overlay ${visible ? '' : 'hidden'}`} ref={scrollerRef} tabIndex={-1}>
@@ -248,6 +335,9 @@ export function GridOverlay({ visible, scrollerRef }: { visible: boolean; scroll
           </button>
         ))}
         <div class="topbar-actions">
+          <button class="icon-btn" title="Debug panel (copy a report for bug fixing)" onClick={onToggleDebug}>
+            <IconBug size={18} />
+          </button>
           <button class="icon-btn" title="Check for new posts" onClick={revealNew}>
             <IconRefresh size={18} />
           </button>
@@ -271,25 +361,23 @@ export function GridOverlay({ visible, scrollerRef }: { visible: boolean; scroll
       )}
 
       <div class="feed" style={{ width: `${gridWidth}px` }}>
-        {!hasItems && (
-          <div class="empty">
-            <b>
-              <span class="spinner" /> Loading your timeline…
-            </b>
-            {waitedLong && (
-              <div>
-                Nothing captured from X yet. Try reloading the page. If it keeps happening, X may have changed its API: enable the debug panel in the
-                extension options.
-              </div>
-            )}
-          </div>
-        )}
+        {!hasItems && <EmptyState feedKey={feedKey} waitedLong={waitedLong} onShowNative={onShowNative} />}
         {feed?.segments.map((seg, i) => (
           <SegmentView key={seg.id} feed={feed} seg={seg} cols={cols} colWidth={colWidth} mode={s.seenMode} first={i === 0} />
         ))}
         {hasItems && (
           <div class="sentinel" ref={sentinelRef}>
-            <span class="spinner" />
+            {ui.driver.gate.paused(Date.now()) ? (
+              <span>
+                Loading paused: {ui.driver.gate.pauseReason}. Resumes at {new Date(ui.driver.gate.pausedUntil).toLocaleTimeString()}.
+              </span>
+            ) : ui.driver.gate.waitingForUser(Date.now()) ? (
+              <button class="btn" onClick={() => ui.driver.loadMore(scrollerRef.current?.scrollTop ?? 0, true)}>
+                Load more
+              </button>
+            ) : (
+              <span class="spinner" />
+            )}
           </div>
         )}
       </div>

@@ -57,37 +57,23 @@ html[data-neo="top"][data-neo-grid="on"] {
   scrollbar-width: none !important;
 }
 
-/* ---------- inline thread iframe ---------- */
+/* ---------- top window, X's 2026 web app (Tailwind, no testids) ---------- */
 
-html[data-neo="embed"] header[role="banner"],
-html[data-neo="embed"] [data-testid="sidebarColumn"],
-html[data-neo="embed"] [data-testid="BottomBar"],
-html[data-neo="embed"] [data-testid="DMDrawer"] {
+/* X's sidebar column (holds nav[aria-label=Primary]) and right column (<aside> next to <main>). */
+html[data-neo="top"] div:has(> div > div > nav[aria-label="Primary"]),
+html[data-neo="top"] div:has(> main) > aside {
   display: none !important;
 }
-html[data-neo="embed"] main[role="main"] {
-  align-items: stretch !important;
-}
-html[data-neo="embed"] main[role="main"] > div,
-html[data-neo="embed"] main[role="main"] > div > div,
-html[data-neo="embed"] main[role="main"] > div > div > div {
-  width: 100% !important;
+/* The page container: full width, starting right of our nav; the content column centered in it. */
+html[data-neo="top"] div:has(> div > main) {
   max-width: none !important;
+  padding-inline-start: var(--neo-nav-w) !important;
+  --x-main-column-width: var(--neo-native-max) !important;
 }
-html[data-neo="embed"] [data-testid="primaryColumn"] {
+html[data-neo="top"] div:has(> main) > main {
   width: 100% !important;
-  max-width: none !important;
-  border: 0 !important;
-  min-height: 0 !important;
+  max-width: var(--neo-native-max) !important;
+  justify-self: center !important;
 }
-/* The card above already shows the post (and its context): hide the focal post and its ancestors. */
-html[data-neo="embed"]:not([data-neo-keep-focal]) article[data-testid="tweet"][tabindex="-1"] {
-  display: none !important;
-}
-html[data-neo="embed"]:not([data-neo-keep-focal])
-  [data-testid="cellInnerDiv"]:has(~ [data-testid="cellInnerDiv"] article[data-testid="tweet"][tabindex="-1"]) {
-  display: none !important;
-}
-html[data-neo="embed"] {
-  scrollbar-width: thin;
-}
+
+/* Inline thread iframe rules: src/content/embed/embed.css (appended to this file by build.mjs). */

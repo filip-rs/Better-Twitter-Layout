@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decodeCapture, encodeCapture, extractVariables, matchOp } from '../src/shared/protocol';
-import { decodeMsg, encodeMsg } from '../src/shared/frames';
+import { decodeCapture, encodeCapture, extractVariables, graphqlOpName, matchOp } from '../src/shared/protocol';
 import { isModalRoute, isHome } from '../src/content/route';
 
 describe('protocol', () => {
@@ -9,6 +8,12 @@ describe('protocol', () => {
     expect(matchOp('/i/api/graphql/zz/HomeLatestTimeline')).toBe('HomeLatestTimeline');
     expect(matchOp('/i/api/graphql/zz/HomeTimelineX')).toBeNull();
     expect(matchOp('/i/api/graphql/zz/UserTweets')).toBeNull();
+    expect(matchOp('https://api.x.com/graphql/AbC/HomeTimeline?variables=%7B%7D')).toBe('HomeTimeline');
+  });
+
+  it('names any GraphQL operation for diagnostics', () => {
+    expect(graphqlOpName('https://x.com/i/api/graphql/AbC-1/UserTweets?variables=%7B%7D')).toBe('UserTweets');
+    expect(graphqlOpName('https://x.com/i/api/2/badge_count/badge_count.json')).toBeNull();
   });
 
   it('round-trips captures, including bodies with newlines', () => {
@@ -22,11 +27,6 @@ describe('protocol', () => {
     expect(extractVariables('/x', 'not json')).toBeNull();
   });
 
-  it('round-trips frame messages and ignores foreign ones', () => {
-    expect(decodeMsg(encodeMsg({ neo: 'worker-ready' }))).toEqual({ neo: 'worker-ready' });
-    expect(decodeMsg({ type: 'other' })).toBeNull();
-    expect(decodeMsg('hello')).toBeNull();
-  });
 
   it('classifies routes', () => {
     expect(isHome('/home?x=1')).toBe(true);

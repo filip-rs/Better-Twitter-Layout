@@ -1,0 +1,34 @@
+/*
+ * Inline thread iframe (x.com/i/status/<id> under a grid card): only the reply box + replies.
+ * Appended to layout.css by build.mjs, and also injected into the frame by embed/controller.ts
+ * (the top window drives the frame, so this works even if nothing runs inside it).
+ */
+
+html[data-neo="embed"] header[role="banner"],
+html[data-neo="embed"] [data-testid="sidebarColumn"],
+html[data-neo="embed"] [data-testid="BottomBar"],
+html[data-neo="embed"] [data-testid="DMDrawer"] {
+  display: none !important;
+}
+html[data-neo="embed"] main[role="main"] {
+  align-items: stretch !important;
+}
+html[data-neo="embed"] main[role="main"] > div,
+html[data-neo="embed"] main[role="main"] > div > div,
+html[data-neo="embed"] main[role="main"] > div > div > div {
+  width: 100% !important;
+  max-width: none !important;
+}
+html[data-neo="embed"] [data-testid="primaryColumn"] {
+  width: 100% !important;
+  max-width: none !important;
+  border: 0 !important;
+  min-height: 0 !important;
+}
+/* The post itself and the conversation above it: marked by embed/controller.ts (the card already shows the post). */
+html[data-neo="embed"] [data-neo-hide] {
+  display: none !important;
+}
+html[data-neo="embed"] {
+  scrollbar-width: thin;
+}

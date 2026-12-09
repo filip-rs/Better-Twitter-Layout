@@ -59,6 +59,8 @@ export class FeedStore {
   readonly feeds = new Map<FeedKey, Feed>();
   private listeners = new Set<() => void>();
   version = 0;
+  /** What the last ingest added: new items, and how many of those weren't seen before. */
+  lastAdded = { fresh: 0, unseen: 0 };
 
   constructor(private seen: SeenLookup) {}
 
@@ -118,6 +120,7 @@ export class FeedStore {
       feed.known.add(id);
       return true;
     });
+    this.lastAdded = { fresh: fresh.length, unseen: fresh.filter((it) => !this.seen.allSeen(it.postIds)).length };
 
     if (dir === 'prepend') {
       if (fresh.length) {

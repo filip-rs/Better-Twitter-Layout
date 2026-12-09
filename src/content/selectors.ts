@@ -7,6 +7,7 @@ export const SEL = {
   modal: '#layers [aria-modal="true"]',
   primaryColumn: '[data-testid="primaryColumn"]',
   homeTabs: '[data-testid="primaryColumn"] [role="tablist"] [role="tab"]',
+  homeTabsLoose: 'main [role="tablist"] [role="tab"]',
   cell: '[data-testid="cellInnerDiv"]',
   tweet: 'article[data-testid="tweet"]',
   /** The focal post on a /status/ page is the only tweet article that isn't focusable. */
@@ -15,6 +16,8 @@ export const SEL = {
   backButton: '[data-testid="app-bar-back"]',
   nav: {
     home: 'a[data-testid="AppTabBar_Home_Link"]',
+    /** X's 2026 web app has no testids on its nav. */
+    homeAny: 'a[href="/home"]',
     explore: 'a[data-testid="AppTabBar_Explore_Link"]',
     notifications: 'a[data-testid="AppTabBar_Notifications_Link"]',
     messages: 'a[data-testid="AppTabBar_DirectMessage_Link"]',

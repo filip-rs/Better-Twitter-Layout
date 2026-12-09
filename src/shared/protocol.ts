@@ -9,17 +9,29 @@ export const EV_CAPTURE = 'neo:capture';
 export const EV_ROUTE = 'neo:route';
 /** content → MAIN: navigate X's router (no reload). detail = path */
 export const EV_NAVIGATE = 'neo:navigate';
+/** MAIN → content: X made a GraphQL request we don't read. detail = operation name (diagnostics) */
+export const EV_OTHER_OP = 'neo:other-op';
+/** Set on <html> by the MAIN-world hook, so the content script can tell it is running. */
+export const HOOK_ATTR = 'data-neo-hook';
 
 /** GraphQL operations we read. Matched by name only, never by query id (which rotates). */
 export const CAPTURED_OPS = [
   'HomeTimeline',
   'HomeLatestTimeline',
   'ListLatestTweetsTimeline',
+  'CommunityTweetsTimeline',
   'TweetDetail',
 ] as const;
 export type CapturedOp = (typeof CAPTURED_OPS)[number];
 
-const OP_RE = new RegExp(`/i/api/graphql/[^/]+/(${CAPTURED_OPS.join('|')})(?:[?#]|$)`);
+// Any host and prefix (x.com/i/api/graphql/…, api.x.com/graphql/…): X has moved endpoints before.
+const OP_RE = new RegExp(`/graphql/[^/?#]+/(${CAPTURED_OPS.join('|')})(?:[?#]|$)`);
+const ANY_OP_RE = /\/graphql\/[^/?#]+\/([A-Za-z0-9_]+)(?:[?#]|$)/;
+
+/** The operation name of any GraphQL request, for diagnostics. */
+export function graphqlOpName(url: string): string | null {
+  return ANY_OP_RE.exec(url)?.[1] ?? null;
+}
 
 export function matchOp(url: string): CapturedOp | null {
   const m = OP_RE.exec(url);
@@ -31,6 +43,16 @@ export interface CaptureMeta {
   /** Request `variables` (from the query string for GET, JSON body for POST). */
   variables: Record<string, unknown> | null;
   status: number;
+  /** X's rate-limit headers for this endpoint, when present. `reset` is in epoch seconds. */
+  rate?: { remaining: number; reset: number };
+}
+
+/** Reads x-rate-limit-* headers (same-origin, so readable from page JS). */
+export function readRate(get: (name: string) => string | null): CaptureMeta['rate'] {
+  const remaining = Number(get('x-rate-limit-remaining'));
+  const reset = Number(get('x-rate-limit-reset'));
+  const hasRemaining = get('x-rate-limit-remaining') !== null && Number.isFinite(remaining);
+  return hasRemaining && Number.isFinite(reset) && reset > 0 ? { remaining, reset } : undefined;
 }
 
 /** Header JSON + '\n' + raw response body. JSON.stringify never emits a raw newline. */

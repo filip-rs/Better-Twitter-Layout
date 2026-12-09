@@ -2,16 +2,15 @@
  * Content script entry (isolated world, document_start, every x.com frame).
  * Picks a mode from the frame we're in:
  *   top    → the normal tab: our nav + grid
- *   embed  → an inline thread iframe under a card
- *   worker → the hidden iframe that clicks like/repost/bookmark for us
+ *   embed  → an inline thread iframe under a card    } both driven from the top window,
+ *   worker → the hidden iframe for like/repost/bookmark } nothing to do in the frame itself
  */
 import { render } from 'preact';
-import { THREAD_PREFIX, WORKER_NAME } from '../shared/frames';
+import { FRAME_ATTR, THREAD_PREFIX, WORKER_NAME } from '../shared/frames';
 import { ActionWorker } from './actions/worker';
-import { initWorker } from './actions/workerMode';
-import { onCapture } from './bridge';
-import { initEmbed } from './embed/embedMode';
-import { log } from './log';
+import { HOOK_ATTR } from '../shared/protocol';
+import { onCapture, onOtherOp } from './bridge';
+import { count, log } from './log';
 import { SeenStore } from './seen/seenStore';
 import { settings } from './settings';
 import { TimelineDriver } from './timeline/driver';
@@ -22,10 +21,20 @@ import css from './ui/styles.css';
 
 type Mode = 'top' | 'embed' | 'worker' | 'other';
 
+/** Our iframe element's marker. Unlike window.name, the page inside can't change it. */
+function frameKind(): string | null {
+  try {
+    return window.frameElement?.getAttribute(FRAME_ATTR) ?? null;
+  } catch {
+    return null; // cross-origin parent
+  }
+}
+
 function detectMode(): Mode {
   if (window.top === window) return 'top';
-  if (window.name.startsWith(THREAD_PREFIX)) return 'embed';
-  if (window.name === WORKER_NAME) return 'worker';
+  const kind = frameKind();
+  if (kind === 'thread' || window.name.startsWith(THREAD_PREFIX)) return 'embed';
+  if (kind === 'worker' || window.name === WORKER_NAME) return 'worker';
   return 'other';
 }
 
@@ -47,6 +56,10 @@ function initTop() {
   const driver = new TimelineDriver(store, {
     atTop: () => viewState.atTop(),
     freezeSeen: () => settings.value.seenMode !== 'off',
+    bindings: {
+      load: async () => ((await browser.storage.local.get('tabBindings')).tabBindings ?? {}) as Record<string, string>,
+      save: (tabBindings) => void browser.storage.local.set({ tabBindings }).catch(() => {}),
+    },
   });
 
   // Register before anything async: X starts fetching the timeline right away.
@@ -58,7 +71,9 @@ function initTop() {
     else queue.push([meta, body]);
   });
 
-  const boot = Promise.all([settings.load(), seen.load()])
+  onOtherOp((name) => count(`other:${name}`));
+
+  const boot = Promise.all([settings.load(), seen.load(), driver.loadBindings()])
     .catch((err) => log('init', `storage failed: ${(err as Error).message}`))
     .then(() => {
       ready = true;
@@ -79,7 +94,7 @@ function initTop() {
       shadow.appendChild(mount);
       const services = { store, driver, seen, tracker: new SeenTracker(seen), worker: new ActionWorker() };
       render(<App services={services} host={host} />, mount);
-      log('init', 'NeoTwitter UI mounted');
+      log('init', `NeoTwitter ${browser.runtime.getManifest().version} mounted; page hook ${document.documentElement.hasAttribute(HOOK_ATTR) ? 'active' : 'MISSING'}`);
     });
   });
 
@@ -90,5 +105,3 @@ function initTop() {
 const mode = detectMode();
 document.documentElement.setAttribute('data-neo', mode);
 if (mode === 'top') initTop();
-else if (mode === 'embed') initEmbed();
-else if (mode === 'worker') initWorker();

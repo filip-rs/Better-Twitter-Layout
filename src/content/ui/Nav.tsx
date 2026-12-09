@@ -5,7 +5,7 @@
  */
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { SEL } from '../selectors';
+import { badgeCount, nativeNav, type NativeNav } from '../xdom';
 import {
   IconBell,
   IconBookmark,
@@ -29,26 +29,18 @@ interface NativeInfo {
   messages: number;
 }
 
-function badgeCount(sel: string): number {
-  const el = document.querySelector(sel);
-  const label = el?.getAttribute('aria-label') ?? '';
-  const m = /(\d+)/.exec(label);
-  return m ? Number(m[1]) : 0;
-}
-
 function readNative(): NativeInfo {
-  const profile = document.querySelector<HTMLAnchorElement>(SEL.nav.profile)?.getAttribute('href') ?? null;
-  const account = document.querySelector(SEL.nav.account);
-  const avatar = account?.querySelector('img')?.getAttribute('src') ?? null;
-  const name = account?.querySelector('span')?.textContent ?? null;
-  const messagesPath = document.querySelector(SEL.nav.messages)?.getAttribute('href') ?? '/messages';
+  const n = nativeNav();
+  const text = (n.account?.textContent ?? '').trim();
+  const at = text.lastIndexOf('@');
+  const name = (at > 0 ? text.slice(0, at) : (n.account?.querySelector('span')?.textContent ?? '')).trim();
   return {
-    profile,
-    avatar,
-    name,
-    messagesPath,
-    notifications: badgeCount(SEL.nav.notifications),
-    messages: badgeCount(SEL.nav.messages),
+    profile: n.profile?.getAttribute('href') ?? null,
+    avatar: n.account?.querySelector('img')?.getAttribute('src') ?? null,
+    name: name || null,
+    messagesPath: n.messages?.getAttribute('href') ?? '/messages',
+    notifications: badgeCount(n.notifications),
+    messages: badgeCount(n.messages),
   };
 }
 
@@ -68,7 +60,8 @@ interface Item {
   id: string;
   label: string;
   path: string;
-  native?: string;
+  /** X's own link/button for this item, clicked instead of navigating ourselves. */
+  native?: keyof NativeNav;
   icon: (p: { size?: number; filled?: boolean }) => JSX.Element;
   badge?: number;
 }
@@ -80,7 +73,7 @@ export function Nav(props: {
   wide: boolean;
   toggleCollapsed: () => void;
   path: string;
-  onNavigate: (path: string, nativeSelector?: string) => void;
+  onNavigate: (path: string, native?: () => HTMLElement | null) => void;
   onHome: () => void;
   debug: boolean;
   toggleDebug: () => void;
@@ -88,13 +81,13 @@ export function Nav(props: {
   const n = useNative();
   const profile = n.profile ?? '/settings/profile';
   const items: Item[] = [
-    { id: 'home', label: 'Home', path: '/home', native: SEL.nav.home, icon: IconHome },
-    { id: 'explore', label: 'Explore', path: '/explore', native: SEL.nav.explore, icon: IconSearch },
-    { id: 'notifications', label: 'Notifications', path: '/notifications', native: SEL.nav.notifications, icon: IconBell, badge: n.notifications },
-    { id: 'messages', label: 'Messages', path: n.messagesPath, native: SEL.nav.messages, icon: IconMail, badge: n.messages },
+    { id: 'home', label: 'Home', path: '/home', native: 'home', icon: IconHome },
+    { id: 'explore', label: 'Explore', path: '/explore', native: 'explore', icon: IconSearch },
+    { id: 'notifications', label: 'Notifications', path: '/notifications', native: 'notifications', icon: IconBell, badge: n.notifications },
+    { id: 'messages', label: 'Messages', path: n.messagesPath, native: 'messages', icon: IconMail, badge: n.messages },
     { id: 'bookmarks', label: 'Bookmarks', path: '/i/bookmarks', icon: IconBookmark },
     { id: 'lists', label: 'Lists', path: n.profile ? `${n.profile}/lists` : '/i/lists', icon: IconList },
-    { id: 'profile', label: 'Profile', path: profile, native: SEL.nav.profile, icon: IconUser },
+    { id: 'profile', label: 'Profile', path: profile, native: 'profile', icon: IconUser },
     { id: 'settings', label: 'Settings', path: '/settings', icon: IconSettings },
   ];
   const current = props.path.split('?')[0];
@@ -106,7 +99,7 @@ export function Nav(props: {
     e.preventDefault();
     props.setDrawer(false);
     if (it.id === 'home' && current === '/home') props.onHome();
-    else props.onNavigate(it.path, it.native);
+    else props.onNavigate(it.path, it.native ? () => nativeNav()[it.native!] : undefined);
   };
 
   return (
@@ -138,7 +131,7 @@ export function Nav(props: {
           title="Post"
           onClick={() => {
             props.setDrawer(false);
-            props.onNavigate('/compose/post', SEL.nav.post);
+            props.onNavigate('/compose/post', () => nativeNav().post);
           }}
         >
           <IconPlus size={20} />

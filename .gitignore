@@ -4,3 +4,6 @@ artifacts/
 # Captured real timeline JSON contains your private feed: never commit it.
 test/fixtures/captured/
 *.log
+
+# Page snapshots from the debug panel contain your timeline: never commit
+neotwitter-snapshot-*.html

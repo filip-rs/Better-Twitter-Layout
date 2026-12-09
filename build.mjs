@@ -1,6 +1,6 @@
 // Bundles the extension into dist/. Usage: node build.mjs [--watch]
 import * as esbuild from 'esbuild';
-import { cp, mkdir, rm } from 'node:fs/promises';
+import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 
 const watch = process.argv.includes('--watch');
 const outdir = 'dist';
@@ -8,13 +8,15 @@ const outdir = 'dist';
 const statics = [
   ['src/manifest.json', 'manifest.json'],
   ['src/icon.svg', 'icon.svg'],
-  ['src/content/layout.css', 'layout.css'],
   ['src/options/options.html', 'options.html'],
 ];
 
 async function copyStatics() {
   await mkdir(outdir, { recursive: true });
   await Promise.all(statics.map(([from, to]) => cp(from, `${outdir}/${to}`)));
+  // layout.css (top window) + embed.css (inline thread frames) → one injected stylesheet.
+  const css = await Promise.all(['src/content/layout.css', 'src/content/embed/embed.css'].map((f) => readFile(f, 'utf8')));
+  await writeFile(`${outdir}/layout.css`, css.join('\n'));
 }
 
 /** Re-copies static files whenever esbuild finishes a (re)build. */

@@ -1,5 +1,5 @@
 /** Typed wrappers around the CustomEvents shared with the MAIN-world hook. */
-import { EV_CAPTURE, EV_NAVIGATE, EV_ROUTE, decodeCapture, type CaptureMeta } from '../shared/protocol';
+import { EV_CAPTURE, EV_NAVIGATE, EV_OTHER_OP, EV_ROUTE, decodeCapture, type CaptureMeta } from '../shared/protocol';
 
 export function onCapture(fn: (meta: CaptureMeta, body: string) => void): void {
   window.addEventListener(EV_CAPTURE, (e) => {
@@ -24,4 +24,12 @@ export function navigate(path: string): void {
 
 export function currentPath(): string {
   return location.pathname + location.search;
+}
+
+/** GraphQL operations X ran that we don't read (diagnostics). */
+export function onOtherOp(fn: (name: string) => void): void {
+  window.addEventListener(EV_OTHER_OP, (e) => {
+    const detail = (e as CustomEvent).detail;
+    if (typeof detail === 'string') fn(detail);
+  });
 }

@@ -1,7 +1,9 @@
-/** postMessage protocol between our top-level content script and our x.com iframes. */
+/** Our x.com iframes (inline threads, the action worker) and a polling helper. */
 
 export const THREAD_PREFIX = 'neo-thread';
 export const WORKER_NAME = 'neo-worker';
+/** Set on our iframe elements ("thread" / "worker"); unlike window.name, the page inside can't change it. */
+export const FRAME_ATTR = 'data-neo-frame';
 
 /** Sandbox for our x.com iframes: same-origin app, but no top-navigation (no frame-busting). */
 export const FRAME_SANDBOX = [
@@ -14,31 +16,7 @@ export const FRAME_SANDBOX = [
   'allow-downloads',
 ].join(' ');
 
-export type FrameMsg =
-  | { neo: 'thread-height'; frame: string; h: number }
-  | { neo: 'thread-ready'; frame: string }
-  | { neo: 'thread-navigate'; frame: string; path: string }
-  | { neo: 'worker-ready' }
-  | { neo: 'worker-action'; reqId: number; kind: ActionKind; id: string; value: boolean }
-  | { neo: 'worker-result'; reqId: number; ok: boolean; error?: string };
-
 export type ActionKind = 'like' | 'retweet' | 'bookmark';
-
-const PREFIX = 'neo-msg:';
-
-/** Messages travel as strings (simplest across Firefox's content-script/page boundary). */
-export function encodeMsg(msg: FrameMsg): string {
-  return PREFIX + JSON.stringify(msg);
-}
-
-export function decodeMsg(data: unknown): FrameMsg | null {
-  if (typeof data !== 'string' || !data.startsWith(PREFIX)) return null;
-  try {
-    return JSON.parse(data.slice(PREFIX.length)) as FrameMsg;
-  } catch {
-    return null;
-  }
-}
 
 export function waitFor<T>(fn: () => T | null | undefined | false, timeoutMs: number, everyMs = 100): Promise<T> {
   return new Promise((resolve, reject) => {

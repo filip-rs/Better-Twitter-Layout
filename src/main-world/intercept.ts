@@ -9,10 +9,15 @@
 import {
   EV_CAPTURE,
   EV_NAVIGATE,
+  EV_OTHER_OP,
   EV_ROUTE,
+  HOOK_ATTR,
   encodeCapture,
   extractVariables,
+  graphqlOpName,
   matchOp,
+  readRate,
+  type CaptureMeta,
   type CapturedOp,
 } from '../shared/protocol';
 
@@ -32,10 +37,20 @@ declare global {
   const emit = (name: string, detail: string) => {
     window.dispatchEvent(new CustomEvent(name, { detail }));
   };
+  document.documentElement?.setAttribute(HOOK_ATTR, '1');
 
-  const report = (op: CapturedOp, url: string, reqBody: unknown, status: number, text: string) => {
+  /** Unread GraphQL operations, reported once each (shows in the debug report if X renames things). */
+  const otherOps = new Set<string>();
+  const noteOther = (url: string) => {
+    const name = graphqlOpName(url);
+    if (!name || otherOps.has(name) || otherOps.size > 60) return;
+    otherOps.add(name);
+    emit(EV_OTHER_OP, name);
+  };
+
+  const report = (op: CapturedOp, url: string, reqBody: unknown, status: number, text: string, rate: CaptureMeta['rate']) => {
     try {
-      emit(EV_CAPTURE, encodeCapture({ op, variables: extractVariables(url, reqBody), status }, text));
+      emit(EV_CAPTURE, encodeCapture({ op, variables: extractVariables(url, reqBody), status, rate }, text));
     } catch {
       /* never break X */
     }
@@ -57,13 +72,14 @@ declare global {
   XMLHttpRequest.prototype.send = function (this: XMLHttpRequest, body?: Document | XMLHttpRequestBodyInit | null) {
     const url = this.__neoUrl;
     const op = url ? matchOp(url) : null;
+    if (!op && url) noteOther(url);
     if (op && url) {
       this.addEventListener('load', () => {
         try {
           let text: string | null = null;
           if (this.responseType === '' || this.responseType === 'text') text = this.responseText;
           else if (this.responseType === 'json') text = JSON.stringify(this.response);
-          if (text) report(op, url, body, this.status, text);
+          if (text !== null) report(op, url, body, this.status, text, readRate((h) => this.getResponseHeader(h)));
         } catch {
           /* ignore */
         }
@@ -79,9 +95,15 @@ declare global {
     try {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
       const op = matchOp(url);
+      if (!op) noteOther(url);
       if (op) {
         promise
-          .then((res) => res.clone().text().then((text) => report(op, url, init?.body, res.status, text)))
+          .then((res) =>
+            res
+              .clone()
+              .text()
+              .then((text) => report(op, url, init?.body, res.status, text, readRate((h) => res.headers.get(h)))),
+          )
           .catch(() => {});
       }
     } catch {
