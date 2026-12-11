@@ -12,6 +12,7 @@ import { HOOK_ATTR } from '../shared/protocol';
 import { onCapture, onOtherOp } from './bridge';
 import { count, log } from './log';
 import { SeenStore } from './seen/seenStore';
+import { XPosedBridge } from './xposed/bridge';
 import { settings } from './settings';
 import { TimelineDriver } from './timeline/driver';
 import { FeedStore } from './timeline/store';
@@ -92,7 +93,14 @@ function initTop() {
       shadow.appendChild(style);
       const mount = document.createElement('div');
       shadow.appendChild(mount);
-      const services = { store, driver, seen, tracker: new SeenTracker(seen), worker: new ActionWorker() };
+      const services = {
+        store,
+        driver,
+        seen,
+        tracker: new SeenTracker(seen),
+        worker: new ActionWorker(),
+        xposed: new XPosedBridge(() => settings.value.xposed),
+      };
       render(<App services={services} host={host} />, mount);
       log('init', `NeoTwitter ${browser.runtime.getManifest().version} mounted; page hook ${document.documentElement.hasAttribute(HOOK_ATTR) ? 'active' : 'MISSING'}`);
     });

@@ -76,4 +76,9 @@ html[data-neo="top"] div:has(> main) > main {
   justify-self: center !important;
 }
 
+/* X-Posed's account card (opened from a flag on a grid card) must sit above our grid. */
+html[data-neo="top"] .x-posed-hovercard {
+  z-index: 2147483000 !important;
+}
+
 /* Inline thread iframe rules: src/content/embed/embed.css (appended to this file by build.mjs). */

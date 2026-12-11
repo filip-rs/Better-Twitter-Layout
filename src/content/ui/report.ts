@@ -6,7 +6,7 @@ import { describeResponse, describeShape } from '../timeline/parse';
 import type { Ui } from './context';
 import { domReport } from './domReport';
 
-export function debugReport(ui: Pick<Ui, 'store' | 'driver' | 'seen' | 'settings'>): string {
+export function debugReport(ui: Pick<Ui, 'store' | 'driver' | 'seen' | 'settings' | 'xposed'>): string {
   const now = Date.now();
   const d = ui.driver;
   const t = (ms: number) => new Date(ms).toLocaleTimeString();
@@ -35,6 +35,9 @@ export function debugReport(ui: Pick<Ui, 'store' | 'driver' | 'seen' | 'settings
     );
   }
   lines.push(`seen ids stored: ${ui.seen.size} · seen mode: ${ui.settings.seenMode}`);
+  lines.push(
+    `X-Posed: ${ui.xposed.present ? 'detected' : 'not detected'}${ui.settings.xposed ? '' : ' (turned off in options)'} · ${ui.xposed.mirrorCount} posts handed over · ${ui.xposed.verdictCount} verdicts`,
+  );
   lines.push('last response fields (names only):');
   for (const l of (d.lastJson ? describeShape(d.lastJson) : 'none yet').split('\n')) lines.push(`  ${l}`);
   if (d.lastJson) lines.push(`last response layout: ${describeResponse(d.lastJson)}`);
@@ -49,7 +52,7 @@ export function debugReport(ui: Pick<Ui, 'store' | 'driver' | 'seen' | 'settings
 }
 
 /** Copies the report; returns false if the clipboard refused. */
-export async function copyReport(ui: Pick<Ui, 'store' | 'driver' | 'seen' | 'settings'>): Promise<boolean> {
+export async function copyReport(ui: Pick<Ui, 'store' | 'driver' | 'seen' | 'settings' | 'xposed'>): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(debugReport(ui));
     return true;

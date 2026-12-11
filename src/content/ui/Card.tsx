@@ -14,6 +14,7 @@ import {
   IconViews,
   VerifiedBadge,
 } from './icons';
+import { XpBadge } from './XPosed';
 import { MediaGrid } from './Media';
 import { ThreadFrame } from './Thread';
 
@@ -103,6 +104,7 @@ function Head({ post, small }: { post: Post; small?: boolean }) {
       </XLink>
       {a.verified !== 'none' && <VerifiedBadge kind={a.verified} />}
       <XLink class="phandle" path={profilePath(a)}>{`@${a.handle}`}</XLink>
+      {!small && <XpBadge postId={post.id} />}
       <span class="dot">·</span>
       <XLink class="ptime" path={statusPath(post)} title={fullTime(post.createdAt)}>
         {relTime(post.createdAt)}
@@ -297,7 +299,7 @@ function Context({ item }: { item: FeedItem }) {
   return null;
 }
 
-export function Card({ item, dim }: { item: FeedItem; dim: boolean }) {
+export function Card({ item, dim, highlight = false }: { item: FeedItem; dim: boolean; highlight?: boolean }) {
   const ui = useUi();
   const exp = ui.expanded && ui.expanded.itemKey === item.key ? ui.expanded : null;
   const main = item.posts[item.posts.length - 1];
@@ -311,7 +313,7 @@ export function Card({ item, dim }: { item: FeedItem; dim: boolean }) {
   };
 
   return (
-    <div class={`card ${dim ? 'dim' : ''} ${exp ? 'expanded' : ''}`} onClick={onClick}>
+    <div class={`card ${dim ? 'dim' : ''} ${exp ? 'expanded' : ''} ${highlight ? 'xp-highlight' : ''}`} onClick={onClick}>
       <Context item={item} />
       {item.posts.map((p, i) => (
         <PostView key={p.id} post={p} item={item} threaded={i < item.posts.length - 1} expanded={!!exp && exp.postId === p.id} />

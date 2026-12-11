@@ -13,6 +13,7 @@ import type { Feed, Segment } from '../timeline/store';
 import { Card } from './Card';
 import { useSubscription, useUi } from './context';
 import { relTime } from './format';
+import { useXpVerdict } from './XPosed';
 import { IconArrowUp, IconBug, IconRefresh } from './icons';
 import { copyReport, debugReport } from './report';
 
@@ -29,20 +30,25 @@ let heightsWidth = 0;
 function CardSlot({ item, dim, ro }: { item: FeedItem; dim: boolean; ro: ResizeObserver }) {
   const ui = useUi();
   const ref = useRef<HTMLDivElement>(null);
+  const xp = useXpVerdict(item.posts[item.posts.length - 1].id);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
     ro.observe(el);
+    ui.xposed.track(el, item.posts);
     const tracked = !ui.seen.allSeen(item.postIds);
     if (tracked) ui.tracker.observe(el, item.postIds);
     return () => {
       ro.unobserve(el);
+      ui.xposed.untrack(el);
       if (tracked) ui.tracker.unobserve(el);
     };
   }, [item.key]);
+  // X-Posed's Hide: collapse in place (keeps the masonry stable), unless the user has it open.
+  const hidden = !!xp?.hide && ui.expanded?.itemKey !== item.key;
   return (
-    <div ref={ref} data-key={item.key} style={{ marginBottom: `${GAP}px` }}>
-      <Card item={item} dim={dim} />
+    <div ref={ref} data-key={item.key} style={{ marginBottom: hidden ? '0px' : `${GAP}px` }}>
+      {!hidden && <Card item={item} dim={dim} highlight={!!xp?.highlight} />}
     </div>
   );
 }
@@ -253,6 +259,7 @@ export function GridOverlay({
     ro.observe(el);
     setWidth(el.clientWidth);
     ui.tracker.attach(el);
+    ui.xposed.attachScroller(el);
     return () => ro.disconnect();
   }, []);
 

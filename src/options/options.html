@@ -46,9 +46,17 @@
         <label>Max width of X's own pages (px) <input type="number" name="nativeMaxWidth" min="600" max="2400" step="10" /></label>
       </fieldset>
       <fieldset>
+        <legend>Other extensions</legend>
+        <label>Use X-Posed in the grid <input type="checkbox" name="xposed" /></label>
+        <div class="hint">
+          When the X-Posed extension is installed, grid posts get its country flags and device info, and its Hide / Highlight
+          rules apply to the grid. Configure those rules in X-Posed itself.
+        </div>
+      </fieldset>
+      <fieldset>
         <legend>Troubleshooting</legend>
         <label>Show debug button in sidebar <input type="checkbox" name="debug" /></label>
-        <div class="hint">The debug panel also opens with Alt+Shift+D on x.com.</div>
+        <div class="hint">The debug panel also opens from the bug icon above the grid, or Alt+Shift+D on x.com.</div>
       </fieldset>
       <div id="status"></div>
     </form>

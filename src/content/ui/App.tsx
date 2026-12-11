@@ -12,7 +12,7 @@ import { GridOverlay } from './Grid';
 import { Lightbox } from './Lightbox';
 import { Nav } from './Nav';
 
-export type Services = Pick<Ui, 'store' | 'driver' | 'seen' | 'tracker' | 'worker'>;
+export type Services = Pick<Ui, 'store' | 'driver' | 'seen' | 'tracker' | 'worker' | 'xposed'>;
 
 /** Lets the driver ask "is the user looking at the top of the grid?" */
 export const viewState = { atTop: () => false };

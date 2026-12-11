@@ -17,6 +17,8 @@ export interface Settings {
   navCollapsed: boolean;
   seenMode: SeenMode;
   persistSeen: boolean;
+  /** Hand grid posts to the X-Posed extension (flags, devices, its hide/highlight rules) when it's installed. */
+  xposed: boolean;
   debug: boolean;
 }
 
@@ -29,6 +31,7 @@ export const DEFAULT_SETTINGS: Settings = {
   navCollapsed: false,
   seenMode: 'collapse',
   persistSeen: true,
+  xposed: true,
   debug: false,
 };
 
@@ -46,6 +49,7 @@ export function normalizeSettings(raw: unknown): Settings {
   if (!['collapse', 'dim', 'off'].includes(s.seenMode)) s.seenMode = DEFAULT_SETTINGS.seenMode;
   s.navCollapsed = !!s.navCollapsed;
   s.persistSeen = !!s.persistSeen;
+  s.xposed = s.xposed !== false;
   s.debug = !!s.debug;
   return s;
 }

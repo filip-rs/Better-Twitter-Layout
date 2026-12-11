@@ -7,6 +7,7 @@ import type { Settings } from '../settings';
 import type { Media } from '../timeline/model';
 import type { TimelineDriver } from '../timeline/driver';
 import type { FeedStore } from '../timeline/store';
+import type { XPosedBridge } from '../xposed/bridge';
 import type { SeenTracker } from './seenTracker';
 
 export interface Expanded {
@@ -23,6 +24,7 @@ export interface Ui {
   seen: SeenStore;
   tracker: SeenTracker;
   worker: ActionWorker;
+  xposed: XPosedBridge;
   settings: Settings;
   expanded: Expanded | null;
   expand(itemKey: string, postId: string, reply?: boolean): void;
